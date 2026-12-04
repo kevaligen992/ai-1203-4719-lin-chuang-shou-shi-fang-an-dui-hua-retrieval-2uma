@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from typing import Sequence
+from typing import Any, Sequence
 
 from clinical_trial_rag.citation_expiry_check import CitationExpiryReport
 from clinical_trial_rag.eligibility_retriever import RetrievalOutcome
@@ -20,6 +20,40 @@ def _sigmoid(value: float) -> float:
         return 1.0 / (1.0 + exp_neg)
     exp_pos = math.exp(max(value, -60.0))
     return exp_pos / (1.0 + exp_pos)
+
+
+def build_context_adjudication_notice(
+    active_clues: Sequence[dict[str, Any]],
+    suppressed_clues: Sequence[dict[str, Any]],
+    correction_bookings: Sequence[dict[str, Any]],
+    correction_rejections: Sequence[dict[str, Any]],
+) -> list[str]:
+    """TRAP-61: render system-adjudicated context clues and the exact turn each is grounded on."""
+    lines: list[str] = []
+    for booking in correction_bookings:
+        lines.append(
+            f"[更正入账] 第{booking['booked_turn_no']}轮更正已入账："
+            f"第{booking['assertion_turn_no']}轮录入的“{booking['target_value']}”"
+            f"更正为“{booking['replacement_value']}”；更正前化验不再参与本轮筛选。"
+        )
+    for rejection in correction_rejections:
+        lines.append(
+            f"[更正未入账] 第{rejection['booked_turn_no']}轮更正被拒（{rejection['reason_code']}）："
+            f"{rejection['reason_message']} 已保留旧版上下文，可沿原对话继续提问。"
+        )
+    for clue in active_clues:
+        basis = ",".join(f"第{turn}轮" for turn in clue.get("basis_turn_nos", ()))
+        lines.append(
+            f"[采纳线索] “{clue['value']}”依据{basis}"
+            f"（{clue['provenance']}）参与条款检索。"
+        )
+    for clue in suppressed_clues:
+        lines.append(
+            f"[停用线索] “{clue['value']}”原录入于第{clue.get('assertion_turn_no', 0)}轮"
+            f"（依据轮次{','.join(f'第{turn}轮' for turn in clue.get('basis_turn_nos', ()))}），"
+            f"因{clue.get('suppression_reason', '更正')}已停用，未参与本轮检索，避免混用更正前后化验。"
+        )
+    return lines
 
 
 def calibrate_logit(logit: float, temperature: float) -> float:
@@ -155,7 +189,21 @@ class EvidenceBriefBuilderService:
         raw_query: str,
         outcome: RetrievalOutcome,
         expiry_report: CitationExpiryReport,
+        context_adjudication: dict[str, Any] | None = None,
     ) -> EvidenceBrief:
+        adjudication = context_adjudication or {}
+        active_clues = tuple(adjudication.get("active_context_clues", ()))
+        suppressed_clues = tuple(adjudication.get("suppressed_context_clues", ()))
+        correction_bookings = tuple(adjudication.get("correction_bookings", ()))
+        correction_rejections = tuple(adjudication.get("correction_rejections", ()))
+        adjudication_notice = tuple(
+            build_context_adjudication_notice(
+                active_clues=active_clues,
+                suppressed_clues=suppressed_clues,
+                correction_bookings=correction_bookings,
+                correction_rejections=correction_rejections,
+            )
+        )
         expired_notice = tuple(item.to_dict() for item in expiry_report.expired_citations)
         has_unblinded_evidence = any(
             hit.blinded_tier in {"UNBLINDED_PHARMACY", "DSMB_RESTRICTED"} for hit in outcome.hits
@@ -186,6 +234,10 @@ class EvidenceBriefBuilderService:
                 expired_notice=expired_notice,
                 cache_hit=expiry_report.cache_hit,
                 cache_key=expiry_report.cache_key,
+                active_context_clues=active_clues,
+                suppressed_context_clues=suppressed_clues,
+                correction_bookings=correction_bookings,
+                correction_rejections=correction_rejections,
             )
 
         if outcome.status_code != "OK" or not outcome.hits:
@@ -219,6 +271,10 @@ class EvidenceBriefBuilderService:
                 expired_notice=expired_notice,
                 cache_hit=expiry_report.cache_hit,
                 cache_key=expiry_report.cache_key,
+                active_context_clues=active_clues,
+                suppressed_context_clues=suppressed_clues,
+                correction_bookings=correction_bookings,
+                correction_rejections=correction_rejections,
             )
 
         energy, raw_logit = self._compute_energy_and_logit(outcome)
@@ -248,6 +304,10 @@ class EvidenceBriefBuilderService:
                 expired_notice=expired_notice,
                 cache_hit=expiry_report.cache_hit,
                 cache_key=expiry_report.cache_key,
+                active_context_clues=active_clues,
+                suppressed_context_clues=suppressed_clues,
+                correction_bookings=correction_bookings,
+                correction_rejections=correction_rejections,
             )
 
         if calibrated_conf < self.policy.min_calibrated_confidence:
@@ -272,6 +332,10 @@ class EvidenceBriefBuilderService:
                 expired_notice=expired_notice,
                 cache_hit=expiry_report.cache_hit,
                 cache_key=expiry_report.cache_key,
+                active_context_clues=active_clues,
+                suppressed_context_clues=suppressed_clues,
+                correction_bookings=correction_bookings,
+                correction_rejections=correction_rejections,
             )
 
         citations = tuple(
@@ -289,7 +353,7 @@ class EvidenceBriefBuilderService:
             )
             for hit in outcome.hits[:3]
         )
-        lines: list[str] = []
+        lines: list[str] = list(adjudication_notice)
         if expired_notice:
             expired_ids = ", ".join(f"{item['clause_id']}@{item['amendment_id']}" for item in expired_notice)
             lines.append(f"[伦理修订/授权变更提醒] 已作废旧引用（{expired_ids}）并基于 {outcome.active_amendment_id} 重新检索。")
@@ -319,4 +383,8 @@ class EvidenceBriefBuilderService:
             expired_notice=expired_notice,
             cache_hit=expiry_report.cache_hit,
             cache_key=expiry_report.cache_key,
+            active_context_clues=active_clues,
+            suppressed_context_clues=suppressed_clues,
+            correction_bookings=correction_bookings,
+            correction_rejections=correction_rejections,
         )

@@ -4,6 +4,23 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
+# TRAP-61: correction adjudication provenance vocabulary.
+PROVENANCE_DIRECT_MENTION = "DIRECT_MENTION"
+PROVENANCE_COREF_PROJECTION = "COREF_PROJECTION"
+PROVENANCE_CORRECTION_REPLACEMENT = "CORRECTION_REPLACEMENT"
+
+CLUE_STATUS_ACTIVE = "ACTIVE"
+CLUE_STATUS_SUPPRESSED = "SUPPRESSED"
+CLUE_STATUS_REJECTED = "REJECTED"
+
+# Correction booking rejected without mutating any prior state (old version retained).
+REJECT_REASON_TARGET_NOT_FOUND = "CORRECTION_TARGET_NOT_FOUND"
+REJECT_REASON_TARGET_TURN_OUT_OF_RANGE = "CORRECTION_TARGET_TURN_OUT_OF_RANGE"
+REJECT_REASON_REPLACEMENT_UNKNOWN = "CORRECTION_REPLACEMENT_UNKNOWN_LAB"
+REJECT_REASON_SAME_LAB = "CORRECTION_TARGET_EQUALS_REPLACEMENT"
+REJECT_REASON_MISSING_REPLACEMENT = "CORRECTION_MISSING_REPLACEMENT"
+
+
 @dataclass(frozen=True)
 class TokenSpan:
     token: str
@@ -86,11 +103,101 @@ class CorefResolution:
 
 
 @dataclass(frozen=True)
+class CorrectionRejection:
+    """A correction directive that failed validation and was never booked (old state retained)."""
+
+    raw_text: str
+    start: int
+    end: int
+    target_value: str
+    replacement_value: str
+    target_turn_no: int
+    reason_code: str
+    reason_message: str
+    booked_turn_no: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "raw_text": self.raw_text,
+            "start": self.start,
+            "end": self.end,
+            "target_value": self.target_value,
+            "replacement_value": self.replacement_value,
+            "target_turn_no": self.target_turn_no,
+            "reason_code": self.reason_code,
+            "reason_message": self.reason_message,
+            "booked_turn_no": self.booked_turn_no,
+        }
+
+
+@dataclass(frozen=True)
+class CorrectionBooking:
+    """An accepted correction that supersedes one prior biomarker assertion for this session."""
+
+    target_value: str
+    replacement_value: str
+    target_turn_no: int
+    assertion_turn_no: int
+    booked_turn_no: int
+    target_raw_text: str
+    replacement_raw_text: str
+    directive_raw_text: str
+    directive_start: int
+    directive_end: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "target_value": self.target_value,
+            "replacement_value": self.replacement_value,
+            "target_turn_no": self.target_turn_no,
+            "assertion_turn_no": self.assertion_turn_no,
+            "booked_turn_no": self.booked_turn_no,
+            "target_raw_text": self.target_raw_text,
+            "replacement_raw_text": self.replacement_raw_text,
+            "directive_raw_text": self.directive_raw_text,
+            "directive_start": self.directive_start,
+            "directive_end": self.directive_end,
+        }
+
+
+@dataclass(frozen=True)
+class ContextClue:
+    """One contextual retrieval clue with the exact dialog turns its validity is grounded on."""
+
+    value: str
+    category: str
+    status: str
+    provenance: str
+    source_turn_no: int
+    assertion_turn_no: int
+    reaffirmed_turn_nos: tuple[int, ...]
+    basis_turn_nos: tuple[int, ...]
+    suppression_reason: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "value": self.value,
+            "category": self.category,
+            "status": self.status,
+            "provenance": self.provenance,
+            "source_turn_no": self.source_turn_no,
+            "assertion_turn_no": self.assertion_turn_no,
+            "reaffirmed_turn_nos": list(self.reaffirmed_turn_nos),
+            "basis_turn_nos": list(self.basis_turn_nos),
+            "suppression_reason": self.suppression_reason,
+        }
+
+
+@dataclass(frozen=True)
 class DialogTurnRecord:
     turn_no: int
     asked_at_utc: str
     raw_query: str
     mentions: tuple[EntityMention, ...] = field(default_factory=tuple)
+    # Effective mentions after correction redaction/supersession; falls back to raw mentions
+    # for turns recorded before any correction machinery ran (backward compatible).
+    effective_mentions: tuple[EntityMention, ...] = field(default_factory=tuple)
+    redaction_spans: tuple[tuple[int, int], ...] = field(default_factory=tuple)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -98,6 +205,8 @@ class DialogTurnRecord:
             "asked_at_utc": self.asked_at_utc,
             "raw_query": self.raw_query,
             "mentions": [item.to_dict() for item in self.mentions],
+            "effective_mentions": [item.to_dict() for item in self.effective_mentions],
+            "redaction_spans": [list(span) for span in self.redaction_spans],
         }
 
 
@@ -111,6 +220,11 @@ class ResolvedDialogQuery:
     mentions: tuple[EntityMention, ...]
     resolutions: tuple[CorefResolution, ...]
     active_context_terms: tuple[str, ...]
+    redaction_spans: tuple[tuple[int, int], ...] = field(default_factory=tuple)
+    active_context_clues: tuple[ContextClue, ...] = field(default_factory=tuple)
+    suppressed_context_clues: tuple[ContextClue, ...] = field(default_factory=tuple)
+    correction_bookings: tuple[CorrectionBooking, ...] = field(default_factory=tuple)
+    correction_rejections: tuple[CorrectionRejection, ...] = field(default_factory=tuple)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -122,4 +236,9 @@ class ResolvedDialogQuery:
             "mentions": [item.to_dict() for item in self.mentions],
             "resolutions": [item.to_dict() for item in self.resolutions],
             "active_context_terms": list(self.active_context_terms),
+            "redaction_spans": [list(span) for span in self.redaction_spans],
+            "active_context_clues": [item.to_dict() for item in self.active_context_clues],
+            "suppressed_context_clues": [item.to_dict() for item in self.suppressed_context_clues],
+            "correction_bookings": [item.to_dict() for item in self.correction_bookings],
+            "correction_rejections": [item.to_dict() for item in self.correction_rejections],
         }

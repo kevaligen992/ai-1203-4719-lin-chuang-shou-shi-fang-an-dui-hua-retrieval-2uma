@@ -80,6 +80,21 @@ class CrcQueryLedgerService:
                 ON crc_query_receipts (protocol_id, site_id, decision_code);
                 """
             )
+            # TRAP-61: lightweight additive migration for pre-existing ledger databases.
+            existing_columns = {
+                row[1] for row in conn.execute("PRAGMA table_info(crc_query_receipts);").fetchall()
+            }
+            for column_name in (
+                "active_context_clues_json",
+                "suppressed_context_clues_json",
+                "correction_bookings_json",
+                "correction_rejections_json",
+            ):
+                if column_name not in existing_columns:
+                    conn.execute(
+                        f"ALTER TABLE crc_query_receipts "
+                        f"ADD COLUMN {column_name} TEXT NOT NULL DEFAULT '[]';"
+                    )
 
     @staticmethod
     def _utc_now_iso() -> str:
@@ -103,6 +118,10 @@ class CrcQueryLedgerService:
         recorded_at = self._utc_now_iso()
         citations_list = [item.to_dict() for item in brief.citations]
         expired_list = [item.to_dict() for item in expiry_report.expired_citations]
+        active_clues_list = [dict(item) for item in brief.active_context_clues]
+        suppressed_clues_list = [dict(item) for item in brief.suppressed_context_clues]
+        correction_bookings_list = [dict(item) for item in brief.correction_bookings]
+        correction_rejections_list = [dict(item) for item in brief.correction_rejections]
 
         hash_payload = {
             "receipt_id": receipt_id,
@@ -122,6 +141,10 @@ class CrcQueryLedgerService:
             "refused": brief.refused,
             "citations": citations_list,
             "expired_citations": expired_list,
+            "active_context_clues": active_clues_list,
+            "suppressed_context_clues": suppressed_clues_list,
+            "correction_bookings": correction_bookings_list,
+            "correction_rejections": correction_rejections_list,
         }
 
         with self._connect() as conn:
@@ -140,8 +163,10 @@ class CrcQueryLedgerService:
                     cache_key, cache_hit, refused, decision_code,
                     calibrated_confidence, ood_energy, answer_summary,
                     citations_json, expired_citations_json,
+                    active_context_clues_json, suppressed_context_clues_json,
+                    correction_bookings_json, correction_rejections_json,
                     prev_receipt_sha256, receipt_sha256, recorded_at_utc
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     receipt_id,
@@ -167,6 +192,10 @@ class CrcQueryLedgerService:
                     brief.answer_summary,
                     json.dumps(citations_list, ensure_ascii=False),
                     json.dumps(expired_list, ensure_ascii=False),
+                    json.dumps(active_clues_list, ensure_ascii=False),
+                    json.dumps(suppressed_clues_list, ensure_ascii=False),
+                    json.dumps(correction_bookings_list, ensure_ascii=False),
+                    json.dumps(correction_rejections_list, ensure_ascii=False),
                     prev_hash,
                     receipt_hash,
                     recorded_at,
@@ -200,6 +229,26 @@ class CrcQueryLedgerService:
             answer_summary=str(row["answer_summary"]),
             citations=tuple(json.loads(row["citations_json"])),
             expired_citations=tuple(json.loads(row["expired_citations_json"])),
+            active_context_clues=tuple(
+                json.loads(row["active_context_clues_json"])
+                if "active_context_clues_json" in row.keys()
+                else []
+            ),
+            suppressed_context_clues=tuple(
+                json.loads(row["suppressed_context_clues_json"])
+                if "suppressed_context_clues_json" in row.keys()
+                else []
+            ),
+            correction_bookings=tuple(
+                json.loads(row["correction_bookings_json"])
+                if "correction_bookings_json" in row.keys()
+                else []
+            ),
+            correction_rejections=tuple(
+                json.loads(row["correction_rejections_json"])
+                if "correction_rejections_json" in row.keys()
+                else []
+            ),
             prev_receipt_sha256=str(row["prev_receipt_sha256"]),
             receipt_sha256=str(row["receipt_sha256"]),
             recorded_at_utc=str(row["recorded_at_utc"]),
@@ -264,6 +313,10 @@ class CrcQueryLedgerService:
                 "refused": record.refused,
                 "citations": list(record.citations),
                 "expired_citations": list(record.expired_citations),
+                "active_context_clues": list(record.active_context_clues),
+                "suppressed_context_clues": list(record.suppressed_context_clues),
+                "correction_bookings": list(record.correction_bookings),
+                "correction_rejections": list(record.correction_rejections),
             }
             recomputed = self._compute_receipt_hash(payload, expected_prev)
             if record.prev_receipt_sha256 != expected_prev or record.receipt_sha256 != recomputed:

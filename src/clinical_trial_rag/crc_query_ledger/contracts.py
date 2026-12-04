@@ -29,6 +29,11 @@ class QueryReceiptRecord:
     answer_summary: str
     citations: tuple[dict[str, Any], ...] = field(default_factory=tuple)
     expired_citations: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    # TRAP-61: persisted context adjudication snapshot carried by this receipt.
+    active_context_clues: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    suppressed_context_clues: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    correction_bookings: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    correction_rejections: tuple[dict[str, Any], ...] = field(default_factory=tuple)
     prev_receipt_sha256: str = ""
     receipt_sha256: str = ""
     recorded_at_utc: str = ""
@@ -58,6 +63,10 @@ class QueryReceiptRecord:
             "answer_summary": self.answer_summary,
             "citations": list(self.citations),
             "expired_citations": list(self.expired_citations),
+            "active_context_clues": list(self.active_context_clues),
+            "suppressed_context_clues": list(self.suppressed_context_clues),
+            "correction_bookings": list(self.correction_bookings),
+            "correction_rejections": list(self.correction_rejections),
             "prev_receipt_sha256": self.prev_receipt_sha256,
             "receipt_sha256": self.receipt_sha256,
             "recorded_at_utc": self.recorded_at_utc,

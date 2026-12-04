@@ -30,6 +30,13 @@ def build_parser() -> argparse.ArgumentParser:
     replay_cmd.add_argument("--sample-dir", default="./sample_data")
     replay_cmd.add_argument("--export-json", default="")
 
+    correction_cmd = subparsers.add_parser(
+        "replay-corrections",
+        help="Replay biomarker correction adjudication sessions (TRAP-61).",
+    )
+    correction_cmd.add_argument("--sample-dir", default="./sample_data")
+    correction_cmd.add_argument("--export-json", default="")
+
     dirty_cmd = subparsers.add_parser("audit-dirty", help="Run dirty-data audit cases (TRAP-21/26/42/43/44).")
     dirty_cmd.add_argument("--sample-dir", default="./sample_data")
     dirty_cmd.add_argument("--export-json", default="")
@@ -100,6 +107,33 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.export_json:
             summary["export"] = pipeline.export_ledger(args.export_json).to_dict()
         _emit_json(summary)
+        return 0
+
+    if args.command == "replay-corrections":
+        sample_dir = Path(args.sample_dir)
+        pipeline.load_sample_directory(sample_dir)
+        turns = pipeline.replay_sample_sessions(sample_dir / "crc_correction_sessions.json")
+        correction_summary: dict[str, object] = {
+            "command": "replay-corrections",
+            "turn_count": len(turns),
+            "turns": [
+                {
+                    "receipt_id": item["receipt_id"],
+                    "session_id": item["brief"]["session_id"],
+                    "turn_no": item["brief"]["turn_no"],
+                    "decision_code": item["brief"]["decision_code"],
+                    "active_context_clues": item["brief"]["active_context_clues"],
+                    "suppressed_context_clues": item["brief"]["suppressed_context_clues"],
+                    "correction_bookings": item["brief"]["correction_bookings"],
+                    "correction_rejections": item["brief"]["correction_rejections"],
+                }
+                for item in turns
+            ],
+            "ledger_integrity": pipeline.ledger.verify_ledger_integrity().to_dict(),
+        }
+        if args.export_json:
+            correction_summary["export"] = pipeline.export_ledger(args.export_json).to_dict()
+        _emit_json(correction_summary)
         return 0
 
     if args.command == "audit-dirty":

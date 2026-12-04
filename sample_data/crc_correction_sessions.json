@@ -1,0 +1,73 @@
+{
+  "sessions": [
+    {
+      "session_id": "SES-BJ01-CORRECTION-C",
+      "site_id": "SITE-BJ-01",
+      "protocol_id": "ONCO-2026-III",
+      "user_id": "crc_lin_01",
+      "turns": [
+        {
+          "turn_no": 1,
+          "asked_at": "2026-11-10T14:00:00+08:00",
+          "query": "ONCO-2026-III 入组时肾功能 eGFR 和总胆红素（μmol/L）的筛选阈值是多少？"
+        },
+        {
+          "turn_no": 2,
+          "asked_at": "2026-11-16T10:00:00+08:00",
+          "query": "更正：第1轮的总胆红素录错了，应为 ALT/AST。这项指标和 eGFR 的筛选阈值？"
+        },
+        {
+          "turn_no": 3,
+          "asked_at": "2026-11-16T10:10:00+08:00",
+          "query": "上述指标在最新伦理修订后的肾功能与肝功能实验室基线阈值要求。"
+        }
+      ]
+    },
+    {
+      "session_id": "SES-BJ01-CORRECTION-FAIL-D",
+      "site_id": "SITE-BJ-01",
+      "protocol_id": "ONCO-2026-III",
+      "user_id": "crc_lin_01",
+      "turns": [
+        {
+          "turn_no": 1,
+          "asked_at": "2026-11-16T11:00:00+08:00",
+          "query": "eGFR 和总胆红素的筛选阈值是多少？"
+        },
+        {
+          "turn_no": 2,
+          "asked_at": "2026-11-16T11:05:00+08:00",
+          "query": "更正：第1轮的总胆红素录错了，应为 天气预报。上述指标？"
+        },
+        {
+          "turn_no": 3,
+          "asked_at": "2026-11-16T11:10:00+08:00",
+          "query": "上述指标按现行版本怎么要求？"
+        }
+      ]
+    },
+    {
+      "session_id": "SES-BJ01-REAFFIRM-E",
+      "site_id": "SITE-BJ-01",
+      "protocol_id": "ONCO-2026-III",
+      "user_id": "crc_lin_01",
+      "turns": [
+        {
+          "turn_no": 1,
+          "asked_at": "2026-11-16T12:00:00+08:00",
+          "query": "总胆红素的筛选阈值是多少？"
+        },
+        {
+          "turn_no": 2,
+          "asked_at": "2026-11-16T12:05:00+08:00",
+          "query": "更正：第1轮的总胆红素录错了，应为 ALT/AST。请按现行肝功能实验室基线阈值更正。"
+        },
+        {
+          "turn_no": 3,
+          "asked_at": "2026-11-16T12:10:00+08:00",
+          "query": "再补问一句，总胆红素的上限具体是多少？"
+        }
+      ]
+    }
+  ]
+}

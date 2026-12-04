@@ -112,6 +112,7 @@ class ClinicalTrialRagPipeline:
             raw_query=query,
             outcome=outcome,
             expiry_report=expiry_report,
+            context_adjudication=resolved.to_dict(),
         )
         receipt = self.ledger.append_receipt(
             brief=brief,

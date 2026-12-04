@@ -110,6 +110,11 @@ class EvidenceBrief:
     expired_notice: tuple[dict[str, Any], ...] = field(default_factory=tuple)
     cache_hit: bool = False
     cache_key: str = ""
+    # TRAP-61: system-adjudicated contextual clues with per-clue turn-level provenance.
+    active_context_clues: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    suppressed_context_clues: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    correction_bookings: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    correction_rejections: tuple[dict[str, Any], ...] = field(default_factory=tuple)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -133,4 +138,8 @@ class EvidenceBrief:
             "expired_notice": list(self.expired_notice),
             "cache_hit": self.cache_hit,
             "cache_key": self.cache_key,
+            "active_context_clues": list(self.active_context_clues),
+            "suppressed_context_clues": list(self.suppressed_context_clues),
+            "correction_bookings": list(self.correction_bookings),
+            "correction_rejections": list(self.correction_rejections),
         }

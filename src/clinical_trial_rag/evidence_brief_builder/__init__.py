@@ -6,6 +6,7 @@ from .contracts import (
 )
 from .service import (
     EvidenceBriefBuilderService,
+    build_context_adjudication_notice,
     calibrate_logit,
     compute_ece,
     fit_temperature_scaler,
@@ -17,6 +18,7 @@ __all__ = [
     "CitationItem",
     "EvidenceBrief",
     "EvidenceBriefBuilderService",
+    "build_context_adjudication_notice",
     "calibrate_logit",
     "compute_ece",
     "fit_temperature_scaler",
